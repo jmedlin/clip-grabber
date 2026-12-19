@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import threading
 import time
+import unicodedata
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -79,8 +80,13 @@ executor = ThreadPoolExecutor(max_workers=WORKERS)
 
 
 def safe_name(title: str) -> str:
-    name = re.sub(r"[^\w\s\-]", "", title, flags=re.UNICODE).strip()
-    name = re.sub(r"\s+", " ", name)[:60].strip()
+    """Plain-ASCII filename: letters, digits, '-' and '_'; spaces become underscores."""
+    # Fold accents to their base letter (é -> e) before dropping everything non-ASCII (emoji etc.).
+    name = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode()
+    name = re.sub(r"[/\\|:]+", " ", name)  # separators become word breaks
+    name = re.sub(r"[^A-Za-z0-9\s_-]", "", name)
+    name = re.sub(r"\s+", "_", name.strip())
+    name = re.sub(r"_{2,}", "_", name)[:60].strip("_-")
     return name or "clip"
 
 
