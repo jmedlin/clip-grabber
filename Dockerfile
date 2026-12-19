@@ -3,7 +3,7 @@ FROM denoland/deno:bin AS deno
 FROM python:3.12-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+ && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
 
 # Deno is yt-dlp's JavaScript runtime for YouTube's signature challenges.
@@ -23,5 +23,5 @@ COPY --chown=clip entrypoint.sh .
 ENV CLIP_WORK_DIR=/tmp/clip
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
-  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"
+  CMD curl -fsS http://127.0.0.1:8000/api/health || exit 1
 CMD ["./entrypoint.sh"]
