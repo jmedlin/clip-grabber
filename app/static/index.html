@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f6f3" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Clip">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>Clip</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --card: #ffffff; --text: #16181d; --muted: #6b6f78;
+    --line: #e3e3de; --accent: #2f6fed; --accent-text: #fff; --err: #c8372d;
+    --radius: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --card: #181b21; --text: #eceef2; --muted: #9096a1;
+            --line: #2a2e36; --accent: #4f86ff; --err: #ff6b5e; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 17px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    min-height: 100dvh; display: flex; justify-content: center;
+    padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  }
+  main { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 20px; }
+  h1 { font-size: 28px; font-weight: 700; margin: 8px 0 0; letter-spacing: -0.02em; }
+  h1 span { color: var(--muted); font-weight: 500; font-size: 17px; display: block; letter-spacing: 0; margin-top: 2px; }
+  form { display: flex; flex-direction: column; gap: 12px; }
+  .field { position: relative; }
+  input[type=url] {
+    width: 100%; font-size: 17px; /* >=16px stops iOS zooming */
+    padding: 16px 84px 16px 16px; border-radius: var(--radius);
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+    outline: none; appearance: none;
+  }
+  input[type=url]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .paste {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    font: inherit; font-size: 15px; font-weight: 600; color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border: 0; border-radius: 10px; padding: 8px 12px; cursor: pointer;
+  }
+  button.primary, a.primary {
+    font: inherit; font-weight: 600; font-size: 18px; text-align: center; text-decoration: none;
+    width: 100%; padding: 16px; border-radius: var(--radius); border: 0; cursor: pointer;
+    background: var(--accent); color: var(--accent-text);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  button.primary:disabled { opacity: .5; cursor: default; }
+  button.secondary, a.secondary {
+    font: inherit; font-weight: 600; font-size: 16px; text-align: center; text-decoration: none;
+    width: 100%; padding: 14px; border-radius: var(--radius); cursor: pointer;
+    background: transparent; color: var(--accent); border: 1px solid var(--line);
+    display: block;
+  }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .status { display: flex; flex-direction: column; gap: 10px; }
+  .status .label { font-weight: 600; }
+  .status .sub { color: var(--muted); font-size: 15px; }
+  .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); border-radius: 4px; transition: width .3s ease; }
+  .bar.indeterminate > div { width: 30%; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+  .error { color: var(--err); font-size: 15px; word-break: break-word; }
+  video { width: 100%; max-height: 60dvh; border-radius: 12px; background: #000; display: block; }
+  .result { display: flex; flex-direction: column; gap: 12px; }
+  .meta { color: var(--muted); font-size: 14px; text-align: center; }
+  .hint { color: var(--muted); font-size: 13px; text-align: center; margin: 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Clip<span>Paste a reel, short, or video link.</span></h1>
+
+  <form id="form" autocomplete="off">
+    <div class="field">
+      <input id="url" type="url" inputmode="url" placeholder="https://…" enterkeyhint="go"
+             autocapitalize="off" autocorrect="off" spellcheck="false" required>
+      <button type="button" class="paste" id="paste">Paste</button>
+    </div>
+    <button class="primary" id="go" type="submit">Download</button>
+  </form>
+
+  <section class="card status" id="status" hidden>
+    <div class="label" id="label">Starting…</div>
+    <div class="bar indeterminate" id="bar"><div></div></div>
+    <div class="sub" id="sub"></div>
+  </section>
+
+  <section class="result" id="result" hidden>
+    <video id="video" controls playsinline preload="metadata"></video>
+    <button class="primary" id="share" type="button">Save or Share</button>
+    <a class="secondary" id="dl" href="#" download>Download file</a>
+    <div class="meta" id="meta"></div>
+    <button class="secondary" id="again" type="button">Grab another</button>
+    <p class="hint" id="hint">In the share sheet, tap <b>Save Video</b> for Photos, or pick Messages.</p>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const form = $("form"), input = $("url"), go = $("go");
+const statusBox = $("status"), label = $("label"), bar = $("bar"), sub = $("sub");
+const result = $("result"), video = $("video"), shareBtn = $("share"), dl = $("dl"), meta = $("meta");
+
+let pollTimer = null, file = null;
+
+const fmtSize = (b) => b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB";
+
+function reset() {
+  clearTimeout(pollTimer);
+  file = null;
+  video.removeAttribute("src"); video.load();
+  result.hidden = true; statusBox.hidden = true;
+  form.hidden = false; go.disabled = false;
+  input.value = "";
+  history.replaceState(null, "", "/");
+}
+
+function showStatus(text, progress, subText = "", isError = false) {
+  statusBox.hidden = false;
+  label.textContent = text;
+  label.className = isError ? "label error" : "label";
+  sub.textContent = subText;
+  sub.className = isError ? "sub error" : "sub";
+  bar.hidden = isError;
+  if (progress == null) { bar.classList.add("indeterminate"); bar.firstElementChild.style.width = ""; }
+  else { bar.classList.remove("indeterminate"); bar.firstElementChild.style.width = Math.round(progress * 100) + "%"; }
+}
+
+async function start(url) {
+  go.disabled = true;
+  showStatus("Starting…", null);
+  try {
+    const res = await fetch("/api/jobs", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Couldn't start.");
+    poll(data.id);
+  } catch (e) {
+    showStatus("Something went wrong", null, e.message, true);
+    go.disabled = false;
+  }
+}
+
+async function poll(id) {
+  try {
+    const res = await fetch(`/api/jobs/${id}`);
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error || "Lost track of the job.");
+    if (j.status === "queued") showStatus("Waiting in line…", null);
+    else if (j.status === "downloading") showStatus("Downloading…", j.progress || null);
+    else if (j.status === "converting") showStatus("Converting for iPhone…", j.progress || null, j.title);
+    else if (j.status === "error") { showStatus("Couldn't get that video", null, j.message, true); go.disabled = false; return; }
+    else if (j.status === "done") return finish(j);
+    pollTimer = setTimeout(() => poll(id), 700);
+  } catch (e) {
+    showStatus("Something went wrong", null, e.message, true);
+    go.disabled = false;
+  }
+}
+
+async function finish(j) {
+  showStatus("Almost ready…", 1);
+  const fileUrl = `/api/jobs/${j.id}/file`;
+  dl.href = fileUrl;
+  dl.setAttribute("download", j.filename);
+  // Pre-fetch the bytes so the Share button can open the share sheet instantly
+  // (iOS requires navigator.share to run directly inside the tap).
+  try {
+    const blob = await (await fetch(fileUrl)).blob();
+    file = new File([blob], j.filename, { type: "video/mp4" });
+    video.src = URL.createObjectURL(blob);
+  } catch {
+    video.src = fileUrl + "?inline=1";
+  }
+  const canShare = file && navigator.canShare && navigator.canShare({ files: [file] });
+  shareBtn.hidden = !canShare;
+  dl.className = canShare ? "secondary" : "primary";
+  const pct = j.original_size ? Math.round((1 - j.size / j.original_size) * 100) : 0;
+  const saved = pct >= 1 ? ` · ${pct}% smaller than the original` : "";
+  $("hint").hidden = !canShare;
+  meta.textContent = `${fmtSize(j.size)}${saved}`;
+  statusBox.hidden = true;
+  form.hidden = true;
+  result.hidden = false;
+}
+
+shareBtn.addEventListener("click", async () => {
+  if (!file) return;
+  try { await navigator.share({ files: [file] }); }
+  catch (e) { if (e.name !== "AbortError") alert(e.message); }
+});
+
+$("again").addEventListener("click", () => { reset(); input.focus(); });
+
+$("paste").addEventListener("click", async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) { input.value = text.trim(); }
+  } catch { input.focus(); }
+});
+
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = input.value.trim();
+  if (v) { input.blur(); start(v); }
+});
+
+// Let input accept pasted share text ("Look at this! https://…") — type=url would reject it.
+input.addEventListener("paste", (e) => {
+  const text = (e.clipboardData || window.clipboardData).getData("text");
+  const m = text && text.match(/https?:\/\/\S+/);
+  if (m) { e.preventDefault(); input.value = m[0]; }
+});
+
+// Support clip.apps.edlin.us/?url=… (handy for an iOS Shortcut on the share sheet).
+const qp = new URLSearchParams(location.search).get("url");
+if (qp) { input.value = qp; start(qp); }
+</script>
+</body>
+</html>
